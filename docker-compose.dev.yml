@@ -1,0 +1,11 @@
+# Run with: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./src:/app/src
+    command: npm run dev

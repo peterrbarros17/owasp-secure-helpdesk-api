@@ -2,7 +2,7 @@
 
 A security-first helpdesk API built to study and apply **all ten OWASP Top 10:2025 categories** in one realistic codebase.
 
-> **Status:** M0 in progress. F-01 provides the TypeScript/Express skeleton, health check, and local tooling; later M0 tickets add PostgreSQL, Prisma, validated configuration, and CI. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** M0 in progress. F-01 provides the TypeScript/Express skeleton, health check, and local tooling; F-02 adds PostgreSQL and Docker Compose and is awaiting review. Later M0 tickets add Prisma, validated configuration, and CI. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -128,9 +128,9 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for exit criteria, dependency notes, and 
 
 ---
 
-## Local development (M0 / F-01)
+## Local development (M0)
 
-**Prerequisites:** Node.js 24 or newer and npm 10 or newer.
+**Prerequisites:** Node.js 24 or newer, npm 10 or newer, and Docker with the Compose plugin (for the local Postgres database).
 
 Install dependencies and start the development server:
 
@@ -165,11 +165,113 @@ Run the local quality checks:
 npm run typecheck
 npm run lint
 npm test
+docker compose config --quiet
 ```
 
-Environment variables are read from `process.env`. `.env` files are git-ignored and no secret is ever committed; the server does not load `.env` automatically yet. Validated application configuration, including database settings, arrives in **F-05**. Until then the only supported variable is `PORT`.
+`docker compose config --quiet` renders the Compose configuration without
+starting containers. It requires the local `.env` described below.
 
-PostgreSQL, Prisma, and Docker Compose are not part of this step; later M0 tickets add them.
+Environment variables are read from `process.env`. `.env` files are git-ignored and no secret is ever committed; the server does not load `.env` automatically yet. `npm run db:check` loads it explicitly with Node's `--env-file`. Validated application configuration, including database settings, arrives in **F-05**. Until then the only variable the server itself supports is `PORT`.
+
+PostgreSQL and Docker Compose are configured in the section below. Prisma and
+validated application configuration arrive in later M0 tickets.
+
+---
+
+## Running with Docker
+
+Docker Compose provides the local Postgres database and the application image.
+Credentials come from your local `.env` file; nothing is hardcoded in the Compose
+files or in the image.
+
+Create your environment file (once) and adjust the values:
+
+```bash
+cp .env.example .env
+chmod 600 .env   # Unix-like systems: keep the local secret readable only by you
+```
+
+Keep `.env` out of Git. The application URL intentionally has no query
+parameters such as `?schema=public`, so it works with both `psql` and Prisma;
+Prisma uses the `public` schema by default.
+
+### Option 1 — Database in Docker, app on the host (development)
+
+Start only the database and run the API on your machine:
+
+```bash
+docker compose up -d db      # or: npm run db:up
+npm run dev
+```
+
+`npm run db:check` loads `DATABASE_URL` from `.env`, where the host is
+`127.0.0.1` (the database port is published only to localhost). The API does
+not load `.env` yet; validated configuration arrives in F-05.
+
+Validate that the database is up and accepts connections:
+
+```bash
+docker compose ps
+npm run db:check:sql
+```
+
+`npm run db:check:sql` runs `SELECT 1` through `psql` inside the `db` container.
+`npm run db:check` additionally proves that `DATABASE_URL` itself is valid and
+reachable from the host (TCP only, no SQL). Prisma is not configured until F-03,
+so this is the SQL proof for this step.
+
+Reset the database:
+
+```bash
+npm run db:down     # stops the stack, preserves the pgdata volume
+npm run db:reset    # deletes the volume and starts a clean database
+```
+
+**`127.0.0.1` vs `db`:** the host and the containers do not share the loopback
+interface. In `.env`, `DATABASE_URL` uses `127.0.0.1:5432` because the app runs on
+the host. Inside Compose, the `app` service receives a `DATABASE_URL` with
+`db:5432`, the database service name; `127.0.0.1` inside a container would point
+to the container itself.
+
+### Option 2 — Full stack in Docker
+
+Production-like run (no source bind mounts):
+
+```bash
+docker compose up --build
+```
+
+Development run (mounts `./src` into the container and runs `npm run dev`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+The API is published on `127.0.0.1:3000` and Postgres on `127.0.0.1:5432`, so
+neither is reachable from the local network. The app container starts only after
+the database reports healthy (`pg_isready`).
+
+Stop the stack (keeps the `pgdata` volume):
+
+```bash
+docker compose down
+```
+
+Use `docker compose down -v` only when you want to delete the database data.
+
+### Database scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run db:up` | Starts only the Postgres container (`db`) in the background. |
+| `npm run db:down` | Stops and removes the project containers/network but **keeps** the `pgdata` volume. |
+| `npm run db:reset` | Runs `db:down` with `-v` (deletes the volume) and starts a fresh database. |
+| `npm run db:logs` | Follows the database logs. |
+| `npm run db:check` | Checks that `DATABASE_URL` is valid and reachable (TCP only, no SQL). |
+| `npm run db:check:sql` | Runs `SELECT 1` through `psql` inside the `db` container. |
+
+`db:migrate` and `db:seed` are reserved names that exit with an explicit error
+until Prisma is configured in F-03.
 
 ---
 
