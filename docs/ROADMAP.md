@@ -4,7 +4,7 @@ The project is delivered as **72 tickets** across **12 milestones**. Milestone n
 
 Detailed ticket content, acceptance criteria, study logs, and evidence live in the private Notion delivery board. This document is the public, durable view of the plan.
 
-> **Current status:** 0 of 72 tickets implemented. Next ticket: `F-01 — Initialize repository and secure TypeScript/Express skeleton`.
+> **Current status:** `F-01` and `F-02` implemented; `F-02` is awaiting review. Next ticket: `F-03 — Model the HelpDesk domain with Prisma and seed data`.
 
 ---
 
